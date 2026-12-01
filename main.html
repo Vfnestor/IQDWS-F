@@ -2,102 +2,138 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IQDWS — داشبورد</title>
-  <link rel="manifest" href="manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>داشبورد اصلی | IQDWS</title>
+
+  <!-- Design tokens & base styles -->
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/base.css">
-  <link rel="stylesheet" href="assets/css/components.css">
-  <link rel="stylesheet" href="assets/css/layout.css">
-  <link rel="stylesheet" href="assets/css/pages.css">
+  <link rel="stylesheet" href="assets/css/shell.css">
+  <link rel="stylesheet" href="assets/css/dashboard.css">
 </head>
 <body>
-  <div id="app-shell" class="app-shell">
-    <main class="app-main">
-      <div class="app-main-inner">
+  <!-- Shell (sidebar/topbar) injected by shell.js -->
+  <div id="app-shell" data-page="dashboard"></div>
 
-        <!-- Page header -->
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">داشبورد اکوسیستم کیفیت</h1>
-            <p class="page-subtitle">نمای کلی وضعیت کیفیت — ۷ روز گذشته</p>
-          </div>
-          <div class="page-actions">
-            <button class="btn btn-secondary" disabled title="در فاز ۷ فعال می‌شود">
-              خروجی گزارش
-            </button>
-            <button class="btn btn-primary" id="refresh-dashboard">
-              🔄 به‌روزرسانی
-            </button>
-          </div>
-        </div>
-
-        <!-- KPI cards -->
-        <div class="grid-kpi" id="kpi-grid"></div>
-
-        <!-- Charts -->
-        <div class="grid-2" style="margin-bottom: var(--space-6);">
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">روند عیوب — ۷ روز اخیر</h3>
-            </div>
-            <div class="card-body" id="chart-trend"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">توزیع عیوب بر اساس شدت</h3>
-            </div>
-            <div class="card-body" id="chart-severity"></div>
-          </div>
-        </div>
-
-        <!-- Lists -->
-        <div class="grid-2" style="margin-bottom: var(--space-6);">
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">هشدارهای QAN فعال</h3>
-              <a href="modules/_stub.html?key=ncr&label=NCR" class="btn btn-ghost btn-sm">مشاهده همه</a>
-            </div>
-            <div class="card-body" id="qan-list"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <h3 class="card-title">آخرین NCRها</h3>
-              <a href="modules/_stub.html?key=ncr&label=NCR" class="btn btn-ghost btn-sm">مشاهده همه</a>
-            </div>
-            <div class="card-body" id="ncr-list"></div>
-          </div>
-        </div>
-
-        <!-- Quick access -->
-        <div class="card" style="margin-bottom: var(--space-6);">
-          <div class="card-header">
-            <h3 class="card-title">دسترسی سریع</h3>
-          </div>
-          <div class="card-body">
-            <div class="grid-3" id="quick-access"></div>
-          </div>
-        </div>
-
-        <!-- ▼▼▼ محتوای فعلی main.html را اینجا قرار دهید — بدون تغییر ▼▼▼ -->
-        <!--
-          محتوای «سامانه مادر IQDWS» و آپلود خروج فعلی را دقیقاً همین‌جا
-          (داخل این div) قرار دهید. هیچ چیزی از آن حذف یا تغییر نکنید.
-          در فاز بعدی در صورت نیاز، استایل‌های inline آن را به pages.css
-          منتقل می‌کنیم.
-        -->
-        <div id="legacy-content"></div>
-        <!-- ▲▲▲ پایان محتوای فعلی ▲▲▲ -->
-
+  <main class="page page--dashboard" id="dashboard-root" aria-busy="true">
+    <!-- Page header -->
+    <header class="page-header">
+      <div class="page-header__title">
+        <h1>داشبورد کیفیت</h1>
+        <p class="page-header__subtitle">نمای کلی شاخص‌های کلیدی و وضعیت کیفیت</p>
       </div>
-    </main>
-  </div>
+      <div class="page-header__actions">
+        <span class="last-updated" id="last-updated" aria-live="polite">—</span>
+        <button class="btn btn--ghost" id="btn-refresh" type="button" aria-label="به‌روزرسانی داده‌ها">
+          <span class="btn__icon" aria-hidden="true">↻</span>
+          <span>به‌روزرسانی</span>
+        </button>
+      </div>
+    </header>
 
-  <script type="module" src="assets/js/pages/main.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js');
-    }
-  </script>
+    <!-- KPI Cards -->
+    <section class="kpi-grid" aria-label="شاخص‌های کلیدی کیفیت">
+      <article class="kpi-card kpi-card--ftq" data-kpi="ftq">
+        <header class="kpi-card__header">
+          <span class="kpi-card__label">FTQ — کیفیت بار اول</span>
+          <span class="kpi-card__icon" aria-hidden="true">✓</span>
+        </header>
+        <div class="kpi-card__value" id="kpi-ftq-value">—</div>
+        <div class="kpi-card__delta kpi-card__delta--neutral" id="kpi-ftq-delta">—</div>
+      </article>
+
+      <article class="kpi-card kpi-card--dppm" data-kpi="dppm">
+        <header class="kpi-card__header">
+          <span class="kpi-card__label">DPPM — عیب در میلیون</span>
+          <span class="kpi-card__icon" aria-hidden="true">▲</span>
+        </header>
+        <div class="kpi-card__value" id="kpi-dppm-value">—</div>
+        <div class="kpi-card__delta kpi-card__delta--neutral" id="kpi-dppm-delta">—</div>
+      </article>
+
+      <article class="kpi-card kpi-card--ncr" data-kpi="ncr">
+        <header class="kpi-card__header">
+          <span class="kpi-card__label">NCRهای باز</span>
+          <span class="kpi-card__icon" aria-hidden="true">⚠</span>
+        </header>
+        <div class="kpi-card__value" id="kpi-ncr-value">—</div>
+        <div class="kpi-card__delta kpi-card__delta--neutral" id="kpi-ncr-delta">—</div>
+      </article>
+
+      <article class="kpi-card kpi-card--qan" data-kpi="qan">
+        <header class="kpi-card__header">
+          <span class="kpi-card__label">هشدارهای QAN فعال</span>
+          <span class="kpi-card__icon" aria-hidden="true">🔔</span>
+        </header>
+        <div class="kpi-card__value" id="kpi-qan-value">—</div>
+        <div class="kpi-card__delta kpi-card__delta--neutral" id="kpi-qan-delta">—</div>
+      </article>
+    </section>
+
+    <!-- Trend Chart (7 days) -->
+    <section class="card trend-card" aria-label="روند ۷ روز اخیر">
+      <header class="card__header">
+        <h2 class="card__title">روند ۷ روز اخیر</h2>
+        <div class="trend-card__legend">
+          <span class="legend-item legend-item--ftq">FTQ</span>
+          <span class="legend-item legend-item--dppm">DPPM</span>
+        </div>
+      </header>
+      <div class="card__body">
+        <div class="chart-container" id="trend-chart" role="img" aria-label="نمودار روند FTQ و DPPM">
+          <div class="chart-loading">در حال بارگذاری نمودار…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-column: QAN + Recent NCRs -->
+    <div class="dashboard-grid">
+      <section class="card qan-card" aria-label="هشدارهای QAN">
+        <header class="card__header">
+          <h2 class="card__title">هشدارهای QAN</h2>
+          <a href="pages/qan.html" class="card__link">مشاهده همه</a>
+        </header>
+        <div class="card__body">
+          <ul class="alert-list" id="qan-list">
+            <li class="alert-list__empty">در حال بارگذاری…</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card ncr-card" aria-label="آخرین NCRها">
+        <header class="card__header">
+          <h2 class="card__title">آخرین NCRها</h2>
+          <a href="modules/ncr/list.html" class="card__link">مشاهده همه</a>
+        </header>
+        <div class="card__body">
+          <table class="data-table" id="ncr-table">
+            <thead>
+              <tr>
+                <th scope="col">شماره</th>
+                <th scope="col">قطعه</th>
+                <th scope="col">وضعیت</th>
+                <th scope="col">تاریخ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="4" class="data-table__empty">در حال بارگذاری…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Core scripts (order matters) -->
+  <script src="assets/js/tokens.js"></script>
+  <script src="assets/js/store.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/shell.js"></script>
+
+  <!-- Phase 2 controller -->
+  <script src="pages/main.js"></script>
 </body>
 </html>
