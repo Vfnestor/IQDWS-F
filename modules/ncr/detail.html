@@ -25,7 +25,6 @@
       </div>
     </header>
 
-    <!-- Status bar (existing NCRs only) -->
     <section class="status-bar" id="status-bar" hidden>
       <div class="status-bar__current">
         <span class="status-bar__label">وضعیت فعلی:</span>
@@ -51,10 +50,11 @@
               <span class="form-error" data-for="inp-part" role="alert"></span>
             </div>
             <div class="form-field">
-              <label for="inp-line">خط تولید</label>
-              <select id="inp-line">
+              <label for="inp-line">خط تولید <span class="req">*</span></label>
+              <select id="inp-line" required>
                 <option value="">در حال بارگذاری…</option>
               </select>
+              <span class="form-error" data-for="inp-line" role="alert"></span>
             </div>
             <div class="form-field">
               <label for="inp-defect">کد عیب <span class="req">*</span></label>
@@ -64,12 +64,24 @@
               <span class="form-error" data-for="inp-defect" role="alert"></span>
             </div>
             <div class="form-field">
-              <label for="inp-severity">شدت <span class="req">*</span></label>
-              <select id="inp-severity" required>
-                <option value="minor">جزئی</option>
-                <option value="major" selected>عمده</option>
-                <option value="critical">بحرانی</option>
+              <label for="inp-severityClass">کلاس شدت <span class="req">*</span></label>
+              <select id="inp-severityClass" required>
+                <option value="">— انتخاب —</option>
+                <option value="A">A — ایمنی (Safety)</option>
+                <option value="B">B — بحرانی (Critical)</option>
+                <option value="C">C — عمده (Major)</option>
+                <option value="S">S — ظاهری (Surface)</option>
+                <option value="P">P — عملکردی (Performance)</option>
               </select>
+              <span class="form-error" data-for="inp-severityClass" role="alert"></span>
+            </div>
+            <div class="form-field">
+              <label for="inp-defectTitle">عنوان ایراد <span class="req">*</span></label>
+              <select id="inp-defectTitle" required>
+                <option value="">— انتخاب —</option>
+                <!-- Populated by detail.js from NCR.DEFECT_TITLES -->
+              </select>
+              <span class="form-error" data-for="inp-defectTitle" role="alert"></span>
             </div>
             <div class="form-field">
               <label for="inp-quantity">تعداد <span class="req">*</span></label>
@@ -78,12 +90,15 @@
               <span class="form-error" data-for="inp-quantity" role="alert"></span>
             </div>
             <div class="form-field">
-              <label for="inp-detectedAt">زمان تشخیص</label>
-              <input id="inp-detectedAt" type="datetime-local">
+              <label for="inp-detectedAt">زمان تشخیص <span class="req">*</span></label>
+              <input id="inp-detectedAt" type="datetime-local" required>
+              <span class="form-error" data-for="inp-detectedAt" role="alert"></span>
             </div>
             <div class="form-field form-field--wide">
-              <label for="inp-description">توضیحات</label>
-              <textarea id="inp-description" rows="3" maxlength="500"></textarea>
+              <label for="inp-description">شرح کامل ایراد <span class="req">*</span></label>
+              <textarea id="inp-description" rows="3" maxlength="500"
+                        placeholder="شرح کامل ایراد را بنویسید…" required></textarea>
+              <span class="form-error" data-for="inp-description" role="alert"></span>
             </div>
           </div>
         </div>
@@ -97,15 +112,17 @@
         <div class="card__body">
           <div class="form-grid">
             <div class="form-field">
-              <label for="inp-createdBy">ثبت‌کننده</label>
+              <label for="inp-createdBy">ثبت‌کننده <span class="req">*</span></label>
               <input id="inp-createdBy" type="text" maxlength="64"
-                     placeholder="کد یا نام شما">
+                     required placeholder="کد یا نام شما">
+              <span class="form-error" data-for="inp-createdBy" role="alert"></span>
             </div>
             <div class="form-field">
-              <label for="inp-assignedTo">مسئول پیگیری</label>
+              <label for="inp-assignedTo">مسئول پیگیری <span class="req">*</span></label>
               <input id="inp-assignedTo" type="text" maxlength="64"
-                     placeholder="کد یا نام مسئول" list="assignee-list">
+                     required placeholder="کد یا نام مسئول" list="assignee-list">
               <datalist id="assignee-list"></datalist>
+              <span class="form-error" data-for="inp-assignedTo" role="alert"></span>
             </div>
           </div>
         </div>
