@@ -1,14 +1,11 @@
 /**
  * modules/ncr/detail.js — NCR create / edit / detail controller (Phase 4)
  *
- * Responsibilities:
- *   - Create new NCR or load existing one via ?id=
- *   - Assignee assignment, CAPA capture
- *   - Status transitions governed by NCR.STATUS_TRANSITIONS
- *   - Every change appends a history entry
- *   - Close validation requires rootCause + correctiveAction
- *
- * Out-of-scope (phase 8+): actual backend sync, RBAC, notifications.
+ * Updated in this revision:
+ *   - Replaced legacy severity (minor/major/critical) with A/B/C/S/P classes
+ *   - Added defect title (عنوان ایراد) with 12 Persian options
+ *   - Description, line, detectedAt, createdBy, assignedTo now mandatory
+ *   - Record stores both slug + label for severity class & defect title
  */
 (function () {
   'use strict';
@@ -50,7 +47,8 @@
     part:           document.getElementById('inp-part'),
     line:           document.getElementById('inp-line'),
     defect:         document.getElementById('inp-defect'),
-    severity:       document.getElementById('inp-severity'),
+    severityClass:  document.getElementById('inp-severityClass'),
+    defectTitle:    document.getElementById('inp-defectTitle'),
     quantity:       document.getElementById('inp-quantity'),
     detectedAt:     document.getElementById('inp-detectedAt'),
     description:    document.getElementById('inp-description'),
@@ -73,10 +71,7 @@
     modalCancel:    document.getElementById('modal-cancel')
   };
 
-  const state = {
-    ncr: null,
-    mode: 'create' // 'create' | 'edit'
-  };
+  const state = { ncr: null, mode: 'create' };
 
   // ----------------------------------------------------------------
   // Select population
@@ -103,8 +98,11 @@
     const codes = N.readMockCollection('defectCodes', FALLBACK.defectCodes);
 
     fillSelect(el.part,   parts, 'id', 'name', '— انتخاب قطعه —');
-    fillSelect(el.line,   lines, 'id', 'name', '— بدون خط —');
+    fillSelect(el.line,   lines, 'id', 'name', '— انتخاب خط —');
     fillSelect(el.defect, codes, 'id', 'name', '— انتخاب کد عیب —');
+
+    // Defect titles come from shared constants
+    fillSelect(el.defectTitle, N.DEFECT_TITLES, 'value', 'label', '— انتخاب عنوان —');
 
     const users = N.readMockCollection('users', []);
     el.assigneeList.innerHTML = users.map((u) => {
@@ -115,7 +113,7 @@
   }
 
   // ----------------------------------------------------------------
-  // Loading & form fill
+  // Load / populate
   // ----------------------------------------------------------------
 
   async function loadFromUrl() {
@@ -148,24 +146,27 @@
   };
 
   function populateForm(ncr) {
-    el.part.value       = ncr.partId || '';
-    el.line.value       = ncr.lineId || '';
-    el.defect.value     = ncr.defectCode || '';
-    el.severity.value   = ncr.severity || 'major';
-    el.quantity.value   = ncr.quantity || 1;
-    el.detectedAt.value = ncr.detectedAt ? toLocalInput(ncr.detectedAt) : '';
-    el.description.value = ncr.description || '';
-    el.createdBy.value  = ncr.createdBy || '';
-    el.assignedTo.value = ncr.assignedTo || '';
-    el.rootCause.value  = ncr.capa?.rootCause || '';
-    el.corrective.value = ncr.capa?.correctiveAction || '';
-    el.preventive.value = ncr.capa?.preventiveAction || '';
-    el.capaOwner.value  = ncr.capa?.capaOwner || '';
-    el.capaDueDate.value = ncr.capa?.capaDueDate || '';
-    el.capaStatus.value = ncr.capa?.capaStatus || 'pending';
+    el.part.value          = ncr.partId || '';
+    el.line.value          = ncr.lineId || '';
+    el.defect.value        = ncr.defectCode || '';
+    el.severityClass.value = ncr.severityClass || 'C';
+    el.defectTitle.value   = ncr.defectTitle || '';
+    el.quantity.value      = ncr.quantity || 1;
+    el.detectedAt.value    = ncr.detectedAt ? toLocalInput(ncr.detectedAt) : '';
+    el.description.value   = ncr.description || '';
+    el.createdBy.value     = ncr.createdBy || '';
+    el.assignedTo.value    = ncr.assignedTo || '';
+    el.rootCause.value     = ncr.capa?.rootCause || '';
+    el.corrective.value    = ncr.capa?.correctiveAction || '';
+    el.preventive.value    = ncr.capa?.preventiveAction || '';
+    el.capaOwner.value     = ncr.capa?.capaOwner || '';
+    el.capaDueDate.value   = ncr.capa?.capaDueDate || '';
+    el.capaStatus.value    = ncr.capa?.capaStatus || 'pending';
   }
 
   function readForm() {
+    const classOpt = el.severityClass.selectedOptions?.[0];
+    const titleOpt = el.defectTitle.selectedOptions?.[0];
     return {
       partId:     el.part.value,
       partName:   el.part.options[el.part.selectedIndex]?.textContent || '',
@@ -173,7 +174,10 @@
       lineName:   el.line.options[el.line.selectedIndex]?.textContent || '',
       defectCode: el.defect.value,
       defectDesc: el.defect.options[el.defect.selectedIndex]?.textContent || '',
-      severity:   el.severity.value,
+      severityClass:      el.severityClass.value,
+      severityClassLabel: classOpt?.textContent || '',
+      defectTitle:        el.defectTitle.value,
+      defectTitleLabel:   titleOpt?.textContent || '',
       quantity:   parseInt(el.quantity.value, 10) || 0,
       detectedAt: el.detectedAt.value
         ? new Date(el.detectedAt.value).toISOString()
@@ -198,11 +202,30 @@
 
   function validate() {
     const errors = {};
-    if (!el.part.value)   errors['inp-part']     = 'انتخاب قطعه الزامی است';
-    if (!el.defect.value) errors['inp-defect']   = 'انتخاب کد عیب الزامی است';
+
+    if (!el.part.value)          errors['inp-part']          = 'انتخاب قطعه الزامی است';
+    if (!el.line.value)          errors['inp-line']          = 'انتخاب خط تولید الزامی است';
+    if (!el.defect.value)        errors['inp-defect']        = 'انتخاب کد عیب الزامی است';
+    if (!el.severityClass.value) errors['inp-severityClass'] = 'انتخاب کلاس شدت الزامی است';
+    if (!el.defectTitle.value)   errors['inp-defectTitle']   = 'انتخاب عنوان ایراد الزامی است';
+
     const q = parseInt(el.quantity.value, 10);
-    if (!Number.isFinite(q) || q < 1)
+    if (!Number.isFinite(q) || q < 1) {
       errors['inp-quantity'] = 'تعداد باید عددی مثبت باشد';
+    }
+    if (!el.detectedAt.value) {
+      errors['inp-detectedAt'] = 'زمان تشخیص الزامی است';
+    }
+    if (!el.description.value.trim()) {
+      errors['inp-description'] = 'شرح کامل ایراد الزامی است';
+    }
+    if (!el.createdBy.value.trim()) {
+      errors['inp-createdBy'] = 'نام یا کد ثبت‌کننده الزامی است';
+    }
+    if (!el.assignedTo.value.trim()) {
+      errors['inp-assignedTo'] = 'مسئول پیگیری الزامی است';
+    }
+
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
@@ -228,7 +251,7 @@
   }
 
   // ----------------------------------------------------------------
-  // Save (create or update)
+  // Save
   // ----------------------------------------------------------------
 
   async function save({ silent = false } = {}) {
@@ -250,7 +273,7 @@
         id: `ncr_${N.uuid()}`,
         ncrNumber,
         type: 'ncr',
-        version: 1,
+        version: 2,
         ...data,
         status: 'open',
         history: [N.historyEntry('created', {
@@ -277,7 +300,6 @@
       syncStatus: 'pending'
     };
 
-    // Append history for meaningful changes
     const extras = [];
     if (prev.assignedTo !== data.assignedTo) {
       extras.push(N.historyEntry('assignee_changed', {
@@ -285,6 +307,12 @@
         to:   data.assignedTo || '—',
         by:   actor,
         note: `مسئول پیگیری: «${prev.assignedTo || '—'}» → «${data.assignedTo || '—'}»`
+      }));
+    }
+    if (prev.severityClass !== data.severityClass) {
+      extras.push(N.historyEntry('severity_changed', {
+        from: prev.severityClass, to: data.severityClass, by: actor,
+        note: `کلاس شدت از «${prev.severityClassLabel || prev.severityClass}» به «${data.severityClassLabel}» تغییر کرد`
       }));
     }
     if (JSON.stringify(prev.capa) !== JSON.stringify(data.capa)) {
@@ -385,7 +413,6 @@
     }
     el.transitions.innerHTML = allowed.map((s) => {
       const l = N.STATUS_LABELS[s];
-      const c = N.STATUS_CLASSES[s];
       return `<button type="button" class="btn btn--ghost btn--sm"
                 data-target="${s}">${l}</button>`;
     }).join('');
@@ -479,7 +506,6 @@
       }
     });
 
-    // Live-clear errors on edit
     el.form.addEventListener('input', (e) => {
       const t = e.target;
       if (!t.classList?.contains('has-error')) return;
