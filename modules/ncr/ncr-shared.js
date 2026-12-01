@@ -1,12 +1,53 @@
 /**
  * modules/ncr/ncr-shared.js
- * Shared NCR utilities used by list.js and detail.js.
- * Exposes `window.NCR` with helpers, status machine, and persistence.
+ * Shared NCR utilities. Now includes A/B/C/S/P severity classes and
+ * defect-title options shared with the QC inspection module (Phase 3).
+ *
+ * Backward compatibility:
+ *   Legacy records with `severity: 'minor' | 'major' | 'critical'` are
+ *   normalized on read via `resolveSeverityClass()` (minor→S, major→C,
+ *   critical→B). The new field `severityClass` takes precedence.
  */
 (function () {
   'use strict';
 
   const STORE_NAME = 'ncrs';
+
+  // ----------------------------------------------------------------
+  // Severity classes & defect titles (shared with QC inspection)
+  // ----------------------------------------------------------------
+
+  const SEVERITY_CLASSES = [
+    { value: 'A', label: 'A — ایمنی (Safety)' },
+    { value: 'B', label: 'B — بحرانی (Critical)' },
+    { value: 'C', label: 'C — عمده (Major)' },
+    { value: 'S', label: 'S — ظاهری (Surface)' },
+    { value: 'P', label: 'P — عملکردی (Performance)' }
+  ];
+  const SEVERITY_MAP = Object.fromEntries(SEVERITY_CLASSES.map((c) => [c.value, c]));
+
+  const DEFECT_TITLES = [
+    { value: 'no_function',      label: 'عدم عملکرد' },
+    { value: 'partial_function', label: 'عملکرد ناقص' },
+    { value: 'extra_noise',      label: 'صدای اضافی' },
+    { value: 'damage_impact',    label: 'آسیب‌دیدگی / ضربه‌خوردگی' },
+    { value: 'wrong_shipment',   label: 'محموله اشتباه' },
+    { value: 'leakage',          label: 'نشتی / چکه' },
+    { value: 'cracking',         label: 'ترک‌خوردگی' },
+    { value: 'rust_corrosion',   label: 'زنگ‌زدگی / خوردگی' },
+    { value: 'scratch',          label: 'خط و خش / خراشیدگی' },
+    { value: 'color_mismatch',   label: 'رنگ ناهمگون' },
+    { value: 'misalignment',     label: 'ناهمراستایی / لقی' },
+    { value: 'incomplete_weld',  label: 'جوش ناقص' }
+  ];
+  const DEFECT_TITLE_MAP = Object.fromEntries(DEFECT_TITLES.map((d) => [d.value, d]));
+
+  /** Legacy severity → new class (kept for old records). */
+  const LEGACY_SEVERITY_MAP = { critical: 'B', major: 'C', minor: 'S' };
+
+  // ----------------------------------------------------------------
+  // Status machine
+  // ----------------------------------------------------------------
 
   const STATUS_LABELS = {
     open: 'باز',
@@ -20,20 +61,17 @@
     in_review: 'in-review',
     closed: 'closed'
   };
-  const SEVERITY_LABELS  = { minor: 'جزئی', major: 'عمده', critical: 'بحرانی' };
-  const SEVERITY_CLASSES = { minor: 'minor', major: 'major', critical: 'critical' };
-  const CAPA_STATUS_LABELS = {
-    pending: 'در انتظار',
-    in_progress: 'در حال اجرا',
-    completed: 'تکمیل شده'
-  };
-
-  /** Allowed state transitions per role-agnostic defaults (RBAC comes in phase 10). */
   const STATUS_TRANSITIONS = {
     open:      ['assigned', 'in_review', 'closed'],
     assigned:  ['in_review', 'closed'],
     in_review: ['closed'],
     closed:    []
+  };
+
+  const CAPA_STATUS_LABELS = {
+    pending: 'در انتظار',
+    in_progress: 'در حال اجرا',
+    completed: 'تکمیل شده'
   };
 
   // ----------------------------------------------------------------
@@ -69,6 +107,44 @@
   };
 
   // ----------------------------------------------------------------
+  // Severity / title resolution (with legacy fallback)
+  // ----------------------------------------------------------------
+
+  function resolveSeverityClass(record) {
+    if (!record) return SEVERITY_MAP['C'];
+    if (record.severityClass && SEVERITY_MAP[record.severityClass]) {
+      return SEVERITY_MAP[record.severityClass];
+    }
+    if (record.severity && LEGACY_SEVERITY_MAP[record.severity]) {
+      return SEVERITY_MAP[LEGACY_SEVERITY_MAP[record.severity]];
+    }
+    return SEVERITY_MAP['C'];
+  }
+
+  function resolveDefectTitle(record) {
+    if (!record) return null;
+    if (record.defectTitle && DEFECT_TITLE_MAP[record.defectTitle]) {
+      return DEFECT_TITLE_MAP[record.defectTitle];
+    }
+    return null;
+  }
+
+  /** Ensures a record has normalized `severityClass` / `defectTitle` fields. */
+  function normalizeForDisplay(ncr) {
+    if (!ncr || typeof ncr !== 'object') return ncr;
+    const cls = resolveSeverityClass(ncr);
+    const title = resolveDefectTitle(ncr);
+    return {
+      ...ncr,
+      severityClass: cls.value,
+      severityClassLabel: cls.label,
+      defectTitle: ncr.defectTitle || (title ? title.value : ''),
+      defectTitleLabel:
+        (title && title.label) || ncr.defectDesc || ncr.description || '—'
+    };
+  }
+
+  // ----------------------------------------------------------------
   // Mock data access
   // ----------------------------------------------------------------
 
@@ -82,11 +158,10 @@
     }
     return fallback;
   }
-
   const readMockNcrs = () => readMockCollection('ncr', []);
 
   // ----------------------------------------------------------------
-  // Persistence (Store-compatible across possible signatures)
+  // Persistence
   // ----------------------------------------------------------------
 
   async function persistNcr(record) {
@@ -107,7 +182,8 @@
     if (!Array.isArray(out)) return [];
     return out
       .map((entry) => (entry && entry.value && entry.value.id ? entry.value : entry))
-      .filter(Boolean);
+      .filter(Boolean)
+      .map(normalizeForDisplay);
   }
 
   async function getNcr(id) {
@@ -115,8 +191,8 @@
     if (window.Store && typeof window.Store.get === 'function') {
       const rec = await safe(() => window.Store.get(STORE_NAME, id), null);
       if (rec) {
-        if (rec.value && rec.value.id) return rec.value;
-        if (rec.id) return rec;
+        const raw = rec.value && rec.value.id ? rec.value : rec;
+        if (raw && raw.id) return normalizeForDisplay(raw);
       }
     }
     const all = await getAllNcrs();
@@ -124,10 +200,6 @@
   }
 
   const getCount = async () => (await getAllNcrs()).length;
-
-  // ----------------------------------------------------------------
-  // NCR number generator (per-year sequential)
-  // ----------------------------------------------------------------
 
   async function nextNcrNumber() {
     const year = new Date().getFullYear();
@@ -143,25 +215,32 @@
   }
 
   // ----------------------------------------------------------------
-  // Normalization / seeding
+  // Seed normalization (mock → new schema)
   // ----------------------------------------------------------------
 
   function normalizeMockNcr(m) {
     const now = new Date().toISOString();
     const validStatus = ['open', 'assigned', 'in_review', 'closed'].includes(m.status)
       ? m.status : 'open';
+
+    const cls = resolveSeverityClass(m);
+    const title = resolveDefectTitle(m);
+
     return {
       id: m.id || `ncr_seed_${uuid()}`,
       ncrNumber: m.ncrNumber || m.number || `NCR-LEGACY-${(m.id || uuid()).slice(0, 6)}`,
       type: 'ncr',
-      version: 1,
+      version: 2,
       partId: m.partId || '',
       partName: m.partName || m.part || '—',
       lineId: m.lineId || '',
       lineName: m.lineName || m.line || '',
       defectCode: m.defectCode || '',
       defectDesc: m.defectDesc || m.description || m.title || '',
-      severity: ['minor', 'major', 'critical'].includes(m.severity) ? m.severity : 'major',
+      severityClass: cls.value,
+      severityClassLabel: cls.label,
+      defectTitle: title ? title.value : '',
+      defectTitleLabel: title ? title.label : (m.defectDesc || ''),
       quantity: m.quantity || 1,
       description: m.description || '',
       detectedAt: m.detectedAt || m.createdAt || now,
@@ -192,11 +271,10 @@
     };
   }
 
-  /** Seed store once from mock data so the UI is never empty on first run. */
   async function ensureSeeded() {
     if (!window.Store) return;
     const seeded = await safe(async () => {
-      const rec = await window.Store.get?.('cache', 'ncr_seeded_v1');
+      const rec = await window.Store.get?.('cache', 'ncr_seeded_v2');
       if (!rec) return false;
       return rec.value === true || rec.value?.value === true;
     }, false);
@@ -204,7 +282,7 @@
 
     const existing = await getAllNcrs();
     if (existing.length > 0) {
-      await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v1', value: true }), null);
+      await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v2', value: true }), null);
       return;
     }
 
@@ -212,7 +290,7 @@
       try { await persistNcr(normalizeMockNcr(m)); }
       catch (err) { console.warn('[ncr] seed failed', m?.id, err); }
     }
-    await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v1', value: true }), null);
+    await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v2', value: true }), null);
   }
 
   // ----------------------------------------------------------------
@@ -221,17 +299,12 @@
 
   const historyEntry = (action, { from = null, to = null, by = 'system', note = '' } = {}) => ({
     at: new Date().toISOString(),
-    by,
-    action,
-    from,
-    to,
-    note
+    by, action, from, to, note
   });
 
   const canTransition = (from, to) =>
     (STATUS_TRANSITIONS[from] || []).includes(to);
 
-  /** Business rules that must pass before closing an NCR. */
   function validateClose(ncr) {
     const errors = [];
     if (!ncr?.capa?.rootCause?.trim())        errors.push('علت ریشه‌ای (Root Cause) الزامی است');
@@ -246,11 +319,12 @@
   window.NCR = {
     STORE_NAME,
     STATUS_LABELS, STATUS_CLASSES, STATUS_TRANSITIONS,
-    SEVERITY_LABELS, SEVERITY_CLASSES, CAPA_STATUS_LABELS,
+    SEVERITY_CLASSES, SEVERITY_MAP, DEFECT_TITLES, DEFECT_TITLE_MAP,
+    CAPA_STATUS_LABELS,
     escapeHtml, uuid, safe, faNumber, faDateTime,
     readMockCollection, readMockNcrs,
     persistNcr, getNcr, getAllNcrs, getCount, nextNcrNumber,
-    normalizeMockNcr, ensureSeeded,
-    historyEntry, canTransition, validateClose
+    normalizeMockNcr, normalizeForDisplay, resolveSeverityClass, resolveDefectTitle,
+    ensureSeeded, historyEntry, canTransition, validateClose
   };
 })();
