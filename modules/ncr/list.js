@@ -1,6 +1,6 @@
 /**
  * modules/ncr/list.js — NCR list controller (Phase 4)
- * Renders a filterable table of NCRs from the local store.
+ * Filters by status and A/B/C/S/P severity class.
  */
 (function () {
   'use strict';
@@ -8,14 +8,14 @@
   const N = window.NCR;
 
   const el = {
-    tbody:        document.getElementById('ncr-tbody'),
-    search:       document.getElementById('filter-search'),
-    filterStatus: document.getElementById('filter-status'),
-    filterSev:    document.getElementById('filter-severity'),
-    refreshBtn:   document.getElementById('btn-refresh'),
-    emptyState:   document.getElementById('empty-state'),
-    loadingState: document.getElementById('loading-state'),
-    resultCount:  document.getElementById('result-count')
+    tbody:         document.getElementById('ncr-tbody'),
+    search:        document.getElementById('filter-search'),
+    filterStatus:  document.getElementById('filter-status'),
+    filterClass:   document.getElementById('filter-severityClass'),
+    refreshBtn:    document.getElementById('btn-refresh'),
+    emptyState:    document.getElementById('empty-state'),
+    loadingState:  document.getElementById('loading-state'),
+    resultCount:   document.getElementById('result-count')
   };
 
   const state = {
@@ -23,16 +23,18 @@
     filtered: [],
     query: '',
     status: '',
-    severity: ''
+    severityClass: ''
   };
 
   function applyFilters() {
     const q = state.query.toLowerCase();
     state.filtered = state.all.filter((n) => {
       if (state.status && n.status !== state.status) return false;
-      if (state.severity && n.severity !== state.severity) return false;
+      if (state.severityClass && n.severityClass !== state.severityClass) return false;
       if (q) {
-        const hay = `${n.ncrNumber || ''} ${n.partName || ''} ${n.defectDesc || ''} ${n.assignedTo || ''}`.toLowerCase();
+        const hay = [
+          n.ncrNumber, n.partName, n.defectTitleLabel, n.defectDesc, n.assignedTo
+        ].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -55,18 +57,20 @@
     el.tbody.innerHTML = sorted.map((n) => {
       const statusLabel = N.STATUS_LABELS[n.status] || n.status;
       const statusClass = N.STATUS_CLASSES[n.status] || 'open';
-      const sevLabel    = N.SEVERITY_LABELS[n.severity] || n.severity;
-      const sevClass    = N.SEVERITY_CLASSES[n.severity] || 'major';
+      const cls         = n.severityClass || 'C';
+      const clsLabel    = n.severityClassLabel || cls;
+      const titleLabel  = n.defectTitleLabel || n.defectDesc || '—';
+
       return `
         <tr>
           <td><code>${N.escapeHtml(n.ncrNumber)}</code></td>
           <td>${N.escapeHtml(n.partName || '—')}</td>
-          <td class="cell-truncate" title="${N.escapeHtml(n.defectDesc || '')}">
-            ${N.escapeHtml(n.defectDesc || '—')}
+          <td class="cell-truncate" title="${N.escapeHtml(titleLabel)}">
+            ${N.escapeHtml(titleLabel)}
           </td>
           <td>
-            <span class="severity-badge severity-badge--${sevClass}">
-              ${N.escapeHtml(sevLabel)}
+            <span class="severity-badge severity-badge--${N.escapeHtml(cls)}">
+              ${N.escapeHtml(clsLabel)}
             </span>
           </td>
           <td>${N.escapeHtml(n.assignedTo || '—')}</td>
@@ -115,8 +119,8 @@
       state.status = el.filterStatus.value;
       applyFilters();
     });
-    el.filterSev.addEventListener('change', () => {
-      state.severity = el.filterSev.value;
+    el.filterClass.addEventListener('change', () => {
+      state.severityClass = el.filterClass.value;
       applyFilters();
     });
     el.refreshBtn.addEventListener('click', load);
