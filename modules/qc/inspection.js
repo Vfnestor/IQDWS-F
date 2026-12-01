@@ -1,14 +1,12 @@
 /**
  * modules/qc/inspection.js — QC Inspection controller (Phase 3)
  *
- * Responsibilities:
- *   - Populate selects (parts, lines, defect codes) from MockData w/ safe fallbacks
- *   - Dynamic defect-row management (add / remove)
- *   - Client-side validation (required fields + cross-field rules)
- *   - Offline persistence to IndexedDB (`inspections` store)
- *   - Two save modes: Submit (pending_sync) and Save Draft (draft)
- *
- * Out-of-scope (deferred): sending to backend, sync engine, RBAC.
+ * Updated in this revision:
+ *   - Defect severity replaced with A/B/C/S/P classification
+ *   - New "defect title" (عنوان ایراد) single-select with 12 Persian options
+ *   - Description upgraded to mandatory textarea ("شرح کامل ایراد")
+ *   - Location is now mandatory
+ *   - All defect-row fields validated; empty fields get `has-error`
  */
 (function () {
   'use strict';
@@ -19,7 +17,31 @@
 
   const STORE_NAME = 'inspections';
 
-  /** Safe defaults so the form works even with an empty mock-data.js. */
+  /** A/B/C/S/P classification — labels are configurable, edit as needed. */
+  const SEVERITY_CLASSES = [
+    { value: 'A', label: 'A — ایمنی (Safety)' },
+    { value: 'B', label: 'B — بحرانی (Critical)' },
+    { value: 'C', label: 'C — عمده (Major)' },
+    { value: 'S', label: 'S — ظاهری (Surface)' },
+    { value: 'P', label: 'P — عملکردی (Performance)' }
+  ];
+
+  /** Defect title options (single-select per row). */
+  const DEFECT_TITLES = [
+    { value: 'no_function',      label: 'عدم عملکرد' },
+    { value: 'partial_function', label: 'عملکرد ناقص' },
+    { value: 'extra_noise',      label: 'صدای اضافی' },
+    { value: 'damage_impact',    label: 'آسیب‌دیدگی / ضربه‌خوردگی' },
+    { value: 'wrong_shipment',   label: 'محموله اشتباه' },
+    { value: 'leakage',          label: 'نشتی / چکه' },
+    { value: 'cracking',         label: 'ترک‌خوردگی' },
+    { value: 'rust_corrosion',   label: 'زنگ‌زدگی / خوردگی' },
+    { value: 'scratch',          label: 'خط و خش / خراشیدگی' },
+    { value: 'color_mismatch',   label: 'رنگ ناهمگون' },
+    { value: 'misalignment',     label: 'ناهمراستایی / لقی' },
+    { value: 'incomplete_weld',  label: 'جوش ناقص' }
+  ];
+
   const FALLBACK = {
     parts: [
       { id: 'P001', name: 'دریچه سوپاپ' },
@@ -61,11 +83,7 @@
     toast:            document.getElementById('toast')
   };
 
-  // Cached option lists (used when building a defect row).
-  const optionLists = {
-    defectCodes: []
-  };
-
+  const optionLists = { defectCodes: [] };
   let rowCounter = 0;
 
   // ---------------------------------------------------------------------------
@@ -90,7 +108,6 @@
   // Select population
   // ---------------------------------------------------------------------------
 
-  /** Read a collection from MockData, falling back to a default list. */
   function getCollection(key, fallback) {
     const mock = window.MockData || window.MOCK || {};
     const direct = mock[key];
@@ -110,7 +127,6 @@
     ph.value = '';
     ph.textContent = placeholder || '— انتخاب کنید —';
     select.appendChild(ph);
-
     (items || []).forEach((item) => {
       const opt = document.createElement('option');
       opt.value = item[valueKey] ?? '';
@@ -134,14 +150,17 @@
   // Defect rows
   // ---------------------------------------------------------------------------
 
+  const optionsHTML = (items) => items
+    .map((it) => `<option value="${escapeHtml(it.value ?? it.id)}">${escapeHtml(it.label ?? it.name)}</option>`)
+    .join('');
+
   function buildDefectRow() {
     rowCounter += 1;
+
     const codesHtml = optionLists.defectCodes
       .map((c) => {
         const val = escapeHtml(c.id || c.code || '');
-        const label = escapeHtml(
-          `${c.id || c.code || ''} — ${c.name || c.description || ''}`
-        );
+        const label = escapeHtml(`${c.id || c.code || ''} — ${c.name || c.description || ''}`);
         return `<option value="${val}">${label}</option>`;
       })
       .join('');
@@ -159,11 +178,17 @@
           </select>
         </div>
         <div class="form-field">
-          <label>شدت <span class="req">*</span></label>
-          <select data-field="severity" required>
-            <option value="minor">جزئی</option>
-            <option value="major" selected>عمده</option>
-            <option value="critical">بحرانی</option>
+          <label>کلاس شدت <span class="req">*</span></label>
+          <select data-field="severityClass" required aria-required="true">
+            <option value="">— انتخاب —</option>
+            ${optionsHTML(SEVERITY_CLASSES)}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>عنوان ایراد <span class="req">*</span></label>
+          <select data-field="defectTitle" required aria-required="true">
+            <option value="">— انتخاب —</option>
+            ${optionsHTML(DEFECT_TITLES)}
           </select>
         </div>
         <div class="form-field">
@@ -172,17 +197,19 @@
                  value="1" required inputmode="numeric">
         </div>
         <div class="form-field">
-          <label>محل</label>
+          <label>محل <span class="req">*</span></label>
           <input type="text" data-field="location" maxlength="64"
-                 placeholder="مثلاً درزِ درب">
-        </div>
-        <div class="form-field form-field--wide">
-          <label>توضیح</label>
-          <input type="text" data-field="description" maxlength="200"
-                 placeholder="توضیح اختیاری">
+                 placeholder="مثلاً درزِ درب" required>
         </div>
         <button type="button" class="btn btn--danger defect-row__remove"
                 aria-label="حذف این عیب" title="حذف">×</button>
+      </div>
+      <div class="defect-row__description">
+        <div class="form-field form-field--wide">
+          <label>شرح کامل ایراد <span class="req">*</span></label>
+          <textarea data-field="description" rows="2" maxlength="500"
+                    placeholder="شرح کامل ایراد را بنویسید…" required></textarea>
+        </div>
       </div>
     `;
 
@@ -210,32 +237,60 @@
 
   function readDefectRows() {
     const rows = Array.from(el.defectsContainer.querySelectorAll('.defect-row'));
-    return rows.map((row) => ({
-      defectCode:  (row.querySelector('[data-field="defectCode"]')?.value || '').trim(),
-      severity:    (row.querySelector('[data-field="severity"]')?.value   || 'major'),
-      quantity:    parseInt(row.querySelector('[data-field="quantity"]')?.value, 10) || 0,
-      location:    (row.querySelector('[data-field="location"]')?.value   || '').trim(),
-      description: (row.querySelector('[data-field="description"]')?.value|| '').trim()
-    }));
+    return rows.map((row) => {
+      const titleSel = row.querySelector('[data-field="defectTitle"]');
+      const classSel = row.querySelector('[data-field="severityClass"]');
+      return {
+        defectCode:       (row.querySelector('[data-field="defectCode"]')?.value || '').trim(),
+        severityClass:    (classSel?.value || '').trim(),
+        severityClassLabel: (classSel?.selectedOptions?.[0]?.textContent || '').trim(),
+        defectTitle:      (titleSel?.value || '').trim(),
+        defectTitleLabel: (titleSel?.selectedOptions?.[0]?.textContent || '').trim(),
+        quantity:         parseInt(row.querySelector('[data-field="quantity"]')?.value, 10) || 0,
+        location:         (row.querySelector('[data-field="location"]')?.value || '').trim(),
+        description:      (row.querySelector('[data-field="description"]')?.value || '').trim()
+      };
+    });
   }
 
   // ---------------------------------------------------------------------------
   // Validation
   // ---------------------------------------------------------------------------
 
-  /**
-   * Validate the whole form.
-   * @returns {{ valid: boolean, errors: Object<string,string> }}
-   *          errors keys are either input ids (`inp-part`) or `__defects__`.
-   */
+  /** Mark empty/invalid fields inside each defect row with `has-error`. */
+  function validateDefectRows() {
+    const rows = Array.from(el.defectsContainer.querySelectorAll('.defect-row'));
+    let invalid = false;
+
+    rows.forEach((row) => {
+      row.querySelectorAll('[data-field]').forEach((field) => {
+        field.classList.remove('has-error');
+        field.removeAttribute('aria-invalid');
+
+        const raw = field.value ?? '';
+        const isEmpty = !String(raw).trim();
+        const isBadQty = field.dataset.field === 'quantity' &&
+          (!Number.isFinite(parseInt(raw, 10)) || parseInt(raw, 10) < 1);
+
+        if ((field.required && isEmpty) || isBadQty) {
+          field.classList.add('has-error');
+          field.setAttribute('aria-invalid', 'true');
+          invalid = true;
+        }
+      });
+    });
+
+    return invalid;
+  }
+
   function validate() {
     const errors = {};
 
-    if (!el.partSelect.value)      errors['inp-part']       = 'انتخاب قطعه الزامی است';
-    if (!el.lineSelect.value)      errors['inp-line']       = 'انتخاب خط تولید الزامی است';
-    if (!el.shiftSelect.value)     errors['inp-shift']      = 'انتخاب شیفت الزامی است';
+    if (!el.partSelect.value)   errors['inp-part']      = 'انتخاب قطعه الزامی است';
+    if (!el.lineSelect.value)   errors['inp-line']      = 'انتخاب خط تولید الزامی است';
+    if (!el.shiftSelect.value)  errors['inp-shift']     = 'انتخاب شیفت الزامی است';
     if (!el.inspectorInput.value.trim())
-                                   errors['inp-inspector']  = 'نام یا کد بازرس الزامی است';
+                                errors['inp-inspector'] = 'نام یا کد بازرس الزامی است';
 
     const total = parseInt(el.totalInput.value, 10);
     if (!Number.isFinite(total) || total < 1) {
@@ -247,17 +302,13 @@
       errors['__defects__'] = 'حداقل یک عیب باید ثبت شود';
     }
 
+    const hasRowErrors = validateDefectRows();
+    if (hasRowErrors) {
+      errors['__defects__'] = 'همه فیلدهای هر ردیف عیب الزامی هستند (کد، کلاس، عنوان، محل، شرح)';
+    }
+
     let totalDefectQty = 0;
-    defects.forEach((d, idx) => {
-      if (!d.defectCode) {
-        errors[`defect-${idx}-code`] = 'کد عیب الزامی است';
-      }
-      if (!Number.isFinite(d.quantity) || d.quantity < 1) {
-        errors[`defect-${idx}-qty`] = 'تعداد باید عددی مثبت باشد';
-      } else {
-        totalDefectQty += d.quantity;
-      }
-    });
+    defects.forEach((d) => { totalDefectQty += d.quantity || 0; });
 
     if (Number.isFinite(total) && total > 0 && totalDefectQty > total) {
       errors['__defects__'] =
@@ -312,37 +363,29 @@
       createdAt: new Date().toISOString(),
       inspectedAt: el.dateInput.value || new Date().toISOString(),
 
-      // Meta
-      partId:     el.partSelect.value,
-      partName:   el.partSelect.options[el.partSelect.selectedIndex]?.textContent || '',
-      lineId:     el.lineSelect.value,
-      lineName:   el.lineSelect.options[el.lineSelect.selectedIndex]?.textContent || '',
-      shift:      el.shiftSelect.value,
+      partId:      el.partSelect.value,
+      partName:    el.partSelect.options[el.partSelect.selectedIndex]?.textContent || '',
+      lineId:      el.lineSelect.value,
+      lineName:    el.lineSelect.options[el.lineSelect.selectedIndex]?.textContent || '',
+      shift:       el.shiftSelect.value,
       inspectorId: el.inspectorInput.value.trim(),
 
       totalInspected,
       totalDefects: defects.reduce((s, d) => s + (d.quantity || 0), 0),
       defects,
 
-      status, // 'draft' | 'pending_sync'
+      status,
       syncStatus: status === 'draft' ? 'not_synced' : 'pending'
     };
   }
 
-  /**
-   * Persist a record via Store. Tries common API shapes so the module
-   * works regardless of the exact store.js signature.
-   */
   async function persistRecord(record) {
     if (!window.Store) throw new Error('Store module unavailable');
 
-    // Preferred: add(storeName, record)
     if (typeof window.Store.add === 'function') {
       try { return await window.Store.add(STORE_NAME, record); }
       catch (_) { /* fall through */ }
     }
-
-    // Fallback: put(storeName, { key, value })
     if (typeof window.Store.put === 'function') {
       try {
         return await window.Store.put(STORE_NAME, { key: record.id, value: record });
@@ -350,15 +393,12 @@
         return await window.Store.put(STORE_NAME, record);
       }
     }
-
     throw new Error('No compatible write method on Store');
   }
 
-  /** Refresh the "saved count" badge. Best-effort; never throws. */
   async function refreshSavedCounter() {
     if (!el.savedCounter) return;
     let count = null;
-
     if (typeof window.Store?.count === 'function') {
       count = await safe(() => window.Store.count(STORE_NAME), null);
     }
@@ -366,7 +406,6 @@
       const all = await safe(() => window.Store.getAll(STORE_NAME), null);
       if (Array.isArray(all)) count = all.length;
     }
-
     el.savedCounter.textContent =
       count == null ? '—' : `بازرسی‌های ذخیره‌شده: ${count.toLocaleString('fa-IR')}`;
   }
@@ -389,7 +428,7 @@
     try {
       await persistRecord(record);
       showToast('بازرسی ثبت شد و برای همگام‌سازی در صف قرار گرفت', 'success');
-      resetForm({ keepMeta: true }); // keep part/line/shift for fast repeated entry
+      resetForm({ keepMeta: true });
       refreshSavedCounter();
     } catch (err) {
       console.error('[inspection] persist failed', err);
@@ -398,7 +437,6 @@
   }
 
   async function handleSaveDraft() {
-    // Draft is lenient — require at least *something* to be filled.
     const hasAny =
       el.partSelect.value ||
       el.lineSelect.value ||
@@ -441,8 +479,6 @@
       el.shiftSelect.value = kept.shift;
       el.inspectorInput.value = kept.inspector;
     }
-
-    // Reset default datetime to "now"
     setDefaultDate();
   }
 
@@ -490,7 +526,7 @@
       }
     });
 
-    // Live-clearing of field-level errors when the user edits.
+    // Live-clear field-level errors on edit (form-level + defect rows).
     el.form.addEventListener('input', (e) => {
       const t = e.target;
       if (!t.classList?.contains('has-error')) return;
