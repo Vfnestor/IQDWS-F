@@ -25,13 +25,12 @@
       </div>
     </header>
 
-    <!-- Filters -->
     <section class="card">
       <div class="card__body">
         <div class="ncr-filters">
           <div class="filter-group filter-group--search">
             <input type="search" id="filter-search"
-                   placeholder="جستجو در شماره، قطعه، عیب یا مسئول…"
+                   placeholder="جستجو در شماره، قطعه، عنوان ایراد یا مسئول…"
                    aria-label="جستجو">
           </div>
           <div class="filter-group">
@@ -44,11 +43,13 @@
             </select>
           </div>
           <div class="filter-group">
-            <select id="filter-severity" aria-label="فیلتر شدت">
-              <option value="">همه شدت‌ها</option>
-              <option value="critical">بحرانی</option>
-              <option value="major">عمده</option>
-              <option value="minor">جزئی</option>
+            <select id="filter-severityClass" aria-label="فیلتر کلاس شدت">
+              <option value="">همه کلاس‌ها</option>
+              <option value="A">A — ایمنی</option>
+              <option value="B">B — بحرانی</option>
+              <option value="C">C — عمده</option>
+              <option value="S">S — ظاهری</option>
+              <option value="P">P — عملکردی</option>
             </select>
           </div>
           <button type="button" class="btn btn--ghost btn--sm" id="btn-refresh">↻ به‌روزرسانی</button>
@@ -57,7 +58,6 @@
       </div>
     </section>
 
-    <!-- Table -->
     <section class="card">
       <div class="ncr-table-wrap">
         <table class="data-table" id="ncr-table">
@@ -65,8 +65,8 @@
             <tr>
               <th scope="col">شماره</th>
               <th scope="col">قطعه</th>
-              <th scope="col">عیب</th>
-              <th scope="col">شدت</th>
+              <th scope="col">عنوان ایراد</th>
+              <th scope="col">کلاس شدت</th>
               <th scope="col">مسئول</th>
               <th scope="col">وضعیت</th>
               <th scope="col">تاریخ</th>
