@@ -1,21 +1,31 @@
 /**
  * modules/ncr/ncr-shared.js
- * Shared NCR utilities. Now includes A/B/C/S/P severity classes and
- * defect-title options shared with the QC inspection module (Phase 3).
+ * Shared NCR utilities used by list.js and detail.js.
  *
- * Backward compatibility:
- *   Legacy records with `severity: 'minor' | 'major' | 'critical'` are
- *   normalized on read via `resolveSeverityClass()` (minor→S, major→C,
- *   critical→B). The new field `severityClass` takes precedence.
+ * v3 changes (in addition to v2):
+ *   - Persistence now goes through `window.Storage` (storage.js), which
+ *     tries IndexedDB via Store and transparently falls back to
+ *     localStorage if IndexedDB is unavailable. Errors carry the real
+ *     reason instead of a generic message.
+ *
+ * Retained from earlier revisions:
+ *   - A/B/C/S/P severity classes
+ *   - 12-item defect title list
+ *   - Backward-compatible normalization for legacy records
+ *     (severity: minor|major|critical → S|C|B)
+ *
+ * REQUIRED: `assets/js/storage.js` must be loaded BEFORE this file
+ * (and before list.js / detail.js).
  */
 (function () {
   'use strict';
 
   const STORE_NAME = 'ncrs';
+  const SEED_FLAG_KEY = 'ncr_seeded_v2';
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Severity classes & defect titles (shared with QC inspection)
-  // ----------------------------------------------------------------
+  // ================================================================
 
   const SEVERITY_CLASSES = [
     { value: 'A', label: 'A — ایمنی (Safety)' },
@@ -42,12 +52,12 @@
   ];
   const DEFECT_TITLE_MAP = Object.fromEntries(DEFECT_TITLES.map((d) => [d.value, d]));
 
-  /** Legacy severity → new class (kept for old records). */
+  /** Legacy severity → new class map for old records. */
   const LEGACY_SEVERITY_MAP = { critical: 'B', major: 'C', minor: 'S' };
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Status machine
-  // ----------------------------------------------------------------
+  // ================================================================
 
   const STATUS_LABELS = {
     open: 'باز',
@@ -74,9 +84,9 @@
     completed: 'تکمیل شده'
   };
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Utilities
-  // ----------------------------------------------------------------
+  // ================================================================
 
   const escapeHtml = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (m) => ({
@@ -106,9 +116,9 @@
     } catch { return String(iso); }
   };
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Severity / title resolution (with legacy fallback)
-  // ----------------------------------------------------------------
+  // ================================================================
 
   function resolveSeverityClass(record) {
     if (!record) return SEVERITY_MAP['C'];
@@ -129,7 +139,7 @@
     return null;
   }
 
-  /** Ensures a record has normalized `severityClass` / `defectTitle` fields. */
+  /** Ensures a record has normalized severityClass/defectTitle fields. */
   function normalizeForDisplay(ncr) {
     if (!ncr || typeof ncr !== 'object') return ncr;
     const cls = resolveSeverityClass(ncr);
@@ -144,9 +154,9 @@
     };
   }
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Mock data access
-  // ----------------------------------------------------------------
+  // ================================================================
 
   function readMockCollection(key, fallback) {
     const mock = window.MockData || window.MOCK || {};
@@ -160,46 +170,62 @@
   }
   const readMockNcrs = () => readMockCollection('ncr', []);
 
-  // ----------------------------------------------------------------
-  // Persistence
-  // ----------------------------------------------------------------
+  // ================================================================
+  // Persistence via window.Storage (storage.js)
+  // ================================================================
+  //
+  // `Storage.persist` tries IndexedDB first, then localStorage.
+  // Result: { ok, backend: 'indexeddb' | 'localstorage' | 'none', reason? }
+  //
+  // If `window.Storage` is missing, we log a clear error (which will
+  // surface in the toast via err.message) so the dev immediately knows
+  // that storage.js was not loaded in the HTML.
+
+  function requireStorage() {
+    if (!window.Storage) {
+      throw new Error(
+        'Storage module missing — ensure assets/js/storage.js is loaded before ncr-shared.js'
+      );
+    }
+  }
 
   async function persistNcr(record) {
-    if (!window.Store) throw new Error('Store unavailable');
-    if (typeof window.Store.add === 'function') {
-      try { return await window.Store.add(STORE_NAME, record); } catch (_) { /* fallthrough */ }
+    requireStorage();
+    if (!record || !record.id) {
+      throw new Error('Invalid record: missing id');
     }
-    if (typeof window.Store.put === 'function') {
-      try { return await window.Store.put(STORE_NAME, { key: record.id, value: record }); }
-      catch (_) { return await window.Store.put(STORE_NAME, record); }
+    const result = await window.Storage.persist(STORE_NAME, record);
+    if (!result.ok) {
+      throw new Error(`ذخیره‌سازی ناموفق (${result.reason || 'unknown'})`);
     }
-    throw new Error('No compatible Store write method');
+    if (result.backend === 'localstorage') {
+      console.warn(
+        '[ncr] IndexedDB در دسترس نیست — رکورد در localStorage ذخیره شد.',
+        'store.js یا تعریف objectStore را بررسی کنید.'
+      );
+    }
+    return result;
   }
 
   async function getAllNcrs() {
-    if (!window.Store || typeof window.Store.getAll !== 'function') return [];
-    const out = await safe(() => window.Store.getAll(STORE_NAME), null);
+    if (!window.Storage) return [];
+    const out = await safe(() => window.Storage.getAll(STORE_NAME), null);
     if (!Array.isArray(out)) return [];
-    return out
-      .map((entry) => (entry && entry.value && entry.value.id ? entry.value : entry))
-      .filter(Boolean)
-      .map(normalizeForDisplay);
+    return out.filter(Boolean).map(normalizeForDisplay);
   }
 
   async function getNcr(id) {
-    if (!id) return null;
-    if (window.Store && typeof window.Store.get === 'function') {
-      const rec = await safe(() => window.Store.get(STORE_NAME, id), null);
-      if (rec) {
-        const raw = rec.value && rec.value.id ? rec.value : rec;
-        if (raw && raw.id) return normalizeForDisplay(raw);
-      }
-    }
-    const all = await getAllNcrs();
-    return all.find((n) => n.id === id) || null;
+    if (!id || !window.Storage) return null;
+    const raw = await safe(() => window.Storage.get(STORE_NAME, id), null);
+    if (raw && raw.id) return normalizeForDisplay(raw);
+    return null;
   }
 
   const getCount = async () => (await getAllNcrs()).length;
+
+  // ================================================================
+  // NCR number generator (per-year sequential)
+  // ================================================================
 
   async function nextNcrNumber() {
     const year = new Date().getFullYear();
@@ -214,9 +240,9 @@
     return `${prefix}${String(next).padStart(4, '0')}`;
   }
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Seed normalization (mock → new schema)
-  // ----------------------------------------------------------------
+  // ================================================================
 
   function normalizeMockNcr(m) {
     const now = new Date().toISOString();
@@ -271,31 +297,47 @@
     };
   }
 
+  /**
+   * Seed the store once from mock data so the UI is never empty on
+   * first run. Flag is stored via the same Storage layer, so it survives
+   * page reloads and is compatible with the localStorage fallback.
+   */
   async function ensureSeeded() {
-    if (!window.Store) return;
-    const seeded = await safe(async () => {
-      const rec = await window.Store.get?.('cache', 'ncr_seeded_v2');
-      if (!rec) return false;
-      return rec.value === true || rec.value?.value === true;
-    }, false);
-    if (seeded) return;
-
-    const existing = await getAllNcrs();
-    if (existing.length > 0) {
-      await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v2', value: true }), null);
+    if (!window.Storage) {
+      console.warn('[ncr] Storage unavailable — skipping seed');
       return;
     }
 
-    for (const m of readMockNcrs()) {
-      try { await persistNcr(normalizeMockNcr(m)); }
-      catch (err) { console.warn('[ncr] seed failed', m?.id, err); }
+    // Check existing seed flag (via Storage.get on the cache store)
+    const flag = await safe(() => window.Storage.get('cache', SEED_FLAG_KEY), null);
+    const alreadySeeded = !!(flag && (flag.value === true || flag.seeded === true));
+    if (alreadySeeded) return;
+
+    const existing = await getAllNcrs();
+    if (existing.length > 0) {
+      await safe(() => window.Storage.persist('cache', {
+        id: SEED_FLAG_KEY, value: true, seeded: true, at: new Date().toISOString()
+      }), null);
+      return;
     }
-    await safe(() => window.Store.put?.('cache', { key: 'ncr_seeded_v2', value: true }), null);
+
+    const mockNcrs = readMockNcrs();
+    for (const m of mockNcrs) {
+      try {
+        await persistNcr(normalizeMockNcr(m));
+      } catch (err) {
+        console.warn('[ncr] seed failed for', m?.id, err);
+      }
+    }
+
+    await safe(() => window.Storage.persist('cache', {
+      id: SEED_FLAG_KEY, value: true, seeded: true, at: new Date().toISOString()
+    }), null);
   }
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // History & status machine
-  // ----------------------------------------------------------------
+  // ================================================================
 
   const historyEntry = (action, { from = null, to = null, by = 'system', note = '' } = {}) => ({
     at: new Date().toISOString(),
@@ -305,6 +347,7 @@
   const canTransition = (from, to) =>
     (STATUS_TRANSITIONS[from] || []).includes(to);
 
+  /** Business rules that must pass before closing an NCR. */
   function validateClose(ncr) {
     const errors = [];
     if (!ncr?.capa?.rootCause?.trim())        errors.push('علت ریشه‌ای (Root Cause) الزامی است');
@@ -312,19 +355,37 @@
     return errors;
   }
 
-  // ----------------------------------------------------------------
+  // ================================================================
   // Public API
-  // ----------------------------------------------------------------
+  // ================================================================
 
   window.NCR = {
     STORE_NAME,
+    SEED_FLAG_KEY,
+
+    // Status
     STATUS_LABELS, STATUS_CLASSES, STATUS_TRANSITIONS,
-    SEVERITY_CLASSES, SEVERITY_MAP, DEFECT_TITLES, DEFECT_TITLE_MAP,
     CAPA_STATUS_LABELS,
+
+    // Severity / title
+    SEVERITY_CLASSES, SEVERITY_MAP,
+    DEFECT_TITLES, DEFECT_TITLE_MAP,
+
+    // Helpers
     escapeHtml, uuid, safe, faNumber, faDateTime,
+
+    // Mock
     readMockCollection, readMockNcrs,
+
+    // Persistence
     persistNcr, getNcr, getAllNcrs, getCount, nextNcrNumber,
-    normalizeMockNcr, normalizeForDisplay, resolveSeverityClass, resolveDefectTitle,
-    ensureSeeded, historyEntry, canTransition, validateClose
+
+    // Normalization / seeding
+    normalizeMockNcr, normalizeForDisplay,
+    resolveSeverityClass, resolveDefectTitle,
+    ensureSeeded,
+
+    // Status machine
+    historyEntry, canTransition, validateClose
   };
 })();
