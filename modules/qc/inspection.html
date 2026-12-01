@@ -2,52 +2,130 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IQDWS — بازرسی و خودکنترلی</title>
-  <link rel="manifest" href="../../manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>بازرسی کیفیت | IQDWS</title>
+
   <link rel="stylesheet" href="../../assets/css/tokens.css">
   <link rel="stylesheet" href="../../assets/css/base.css">
-  <link rel="stylesheet" href="../../assets/css/components.css">
-  <link rel="stylesheet" href="../../assets/css/layout.css">
-  <link rel="stylesheet" href="../../assets/css/pages.css">
+  <link rel="stylesheet" href="../../assets/css/shell.css">
+  <link rel="stylesheet" href="../../assets/css/inspection.css">
 </head>
 <body>
-  <div id="app-shell" class="app-shell">
-    <main class="app-main">
-      <div class="app-main-inner">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">گزارش عملکرد خودکنترلی اپراتوران</h1>
-            <p class="page-subtitle">ثبت نمرات کیفی خط مونتاژ و تکمیل‌کاری</p>
-          </div>
-          <div class="page-actions">
-            <button class="btn btn-primary" id="btn-create-inspection">➕ ثبت نمره جدید</button>
-          </div>
-        </div>
+  <!-- Shell (sidebar/topbar) -->
+  <div id="app-shell" data-page="qc-inspection"></div>
 
-        <div class="grid-2 mb-6">
-          <div class="card">
-            <div class="card-header"><h3 class="card-title">خلاصه عملکرد گروه شما</h3></div>
-            <div class="card-body">
-               <div class="flex justify-between items-center mb-4">
-                  <span class="text-muted">میانگین نمره خودکنترلی:</span>
-                  <span class="score-badge" id="avg-score">۰</span>
-               </div>
-               <div class="flex justify-between items-center">
-                  <span class="text-muted">تعداد ارزیابی‌های امروز:</span>
-                  <span class="text-bold" id="total-evals">۰</span>
-               </div>
+  <main class="page page--inspection" id="inspection-root">
+    <header class="page-header">
+      <div class="page-header__title">
+        <h1>بازرسی کیفیت (QC)</h1>
+        <p class="page-header__subtitle">ثبت بازرسی و عیوب — ذخیره آفلاین در مرورگر</p>
+      </div>
+      <div class="page-header__actions">
+        <span class="saved-counter" id="saved-counter" aria-live="polite">—</span>
+      </div>
+    </header>
+
+    <form id="inspection-form" novalidate autocomplete="off">
+
+      <!-- ===================== Section 1: Inspection meta ===================== -->
+      <section class="card" aria-labelledby="sec-meta-title">
+        <header class="card__header">
+          <h2 class="card__title" id="sec-meta-title">اطلاعات بازرسی</h2>
+        </header>
+        <div class="card__body">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="inp-part">قطعه <span class="req" aria-hidden="true">*</span></label>
+              <select id="inp-part" name="partId" required aria-required="true">
+                <option value="">در حال بارگذاری…</option>
+              </select>
+              <span class="form-error" data-for="inp-part" role="alert"></span>
+            </div>
+
+            <div class="form-field">
+              <label for="inp-line">خط تولید <span class="req" aria-hidden="true">*</span></label>
+              <select id="inp-line" name="lineId" required aria-required="true">
+                <option value="">در حال بارگذاری…</option>
+              </select>
+              <span class="form-error" data-for="inp-line" role="alert"></span>
+            </div>
+
+            <div class="form-field">
+              <label for="inp-shift">شیفت <span class="req" aria-hidden="true">*</span></label>
+              <select id="inp-shift" name="shift" required aria-required="true">
+                <option value="">— انتخاب —</option>
+                <option value="A">A — صبح</option>
+                <option value="B">B — عصر</option>
+                <option value="C">C — شب</option>
+              </select>
+              <span class="form-error" data-for="inp-shift" role="alert"></span>
+            </div>
+
+            <div class="form-field">
+              <label for="inp-inspector">بازرس <span class="req" aria-hidden="true">*</span></label>
+              <input id="inp-inspector" name="inspectorId" type="text"
+                     required aria-required="true" maxlength="64"
+                     placeholder="کد یا نام بازرس">
+              <span class="form-error" data-for="inp-inspector" role="alert"></span>
+            </div>
+
+            <div class="form-field">
+              <label for="inp-total">تعداد بازرسی‌شده <span class="req" aria-hidden="true">*</span></label>
+              <input id="inp-total" name="totalInspected" type="number"
+                     min="1" step="1" required aria-required="true"
+                     inputmode="numeric" placeholder="مثلاً 100">
+              <span class="form-error" data-for="inp-total" role="alert"></span>
+            </div>
+
+            <div class="form-field">
+              <label for="inp-date">تاریخ و زمان بازرسی</label>
+              <input id="inp-date" name="inspectedAt" type="datetime-local">
+              <span class="form-error" data-for="inp-date" role="alert"></span>
             </div>
           </div>
         </div>
+      </section>
 
-        <div class="card">
-          <div class="card-header"><h3 class="card-title">لیست پرسنل و نمرات</h3></div>
-          <div class="card-body" id="inspection-table-container"></div>
+      <!-- ===================== Section 2: Defects ===================== -->
+      <section class="card" aria-labelledby="sec-defects-title">
+        <header class="card__header">
+          <h2 class="card__title" id="sec-defects-title">ثبت عیوب</h2>
+          <button type="button" class="btn btn--ghost btn--sm" id="btn-add-defect">
+            <span aria-hidden="true">＋</span> افزودن عیب
+          </button>
+        </header>
+        <div class="card__body">
+          <div id="defects-container" class="defects-list"></div>
+          <p class="empty-hint" id="defects-empty">حداقل یک عیب باید ثبت شود.</p>
         </div>
+      </section>
+
+      <!-- ===================== Actions ===================== -->
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary" id="btn-submit">
+          ثبت بازرسی
+        </button>
+        <button type="button" class="btn btn--ghost" id="btn-save-draft">
+          ذخیره پیش‌نویس
+        </button>
+        <button type="button" class="btn btn--ghost btn--danger-text" id="btn-reset">
+          پاک‌کردن فرم
+        </button>
       </div>
-    </main>
-  </div>
-  <script type="module" src="../../assets/js/pages/inspection.js"></script>
+
+    </form>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script src="../../assets/js/tokens.js"></script>
+  <script src="../../assets/js/store.js"></script>
+  <script src="../../assets/js/mock-data.js"></script>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script src="inspection.js"></script>
 </body>
 </html>
