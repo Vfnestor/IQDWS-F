@@ -1,9 +1,8 @@
 /* ============================================================
    IQDWS — NCR module styles (Phase 4)
-   Shared by list.html and detail.html. Depends on tokens.css.
+   Updated: A/B/C/S/P severity badge classes.
    ============================================================ */
 
-/* ---------- Page ---------- */
 .page--ncr,
 .page--ncr-detail {
   padding: var(--space-6, 1.5rem);
@@ -35,7 +34,7 @@
   font-size: var(--font-size-sm, 0.875rem);
 }
 
-/* ---------- Card (shared) ---------- */
+/* Cards */
 .page--ncr .card,
 .page--ncr-detail .card {
   background: var(--color-bg-surface, #fff);
@@ -63,7 +62,7 @@
 .page--ncr .card__body,
 .page--ncr-detail .card__body { padding: var(--space-5, 1.25rem); }
 
-/* ---------- Filters ---------- */
+/* Filters */
 .ncr-filters {
   display: flex;
   gap: var(--space-3, 0.75rem);
@@ -92,11 +91,10 @@
 .result-count {
   font-size: var(--font-size-xs, 0.75rem);
   color: var(--color-text-muted, #888);
-  padding-inline-start: auto;
   margin-inline-start: auto;
 }
 
-/* ---------- Buttons (shared subset) ---------- */
+/* Buttons */
 .page--ncr .btn,
 .page--ncr-detail .btn {
   display: inline-flex;
@@ -129,16 +127,14 @@
   border-color: var(--color-border, #d4d4d4);
 }
 .page--ncr .btn--ghost:hover,
-.page--ncr-detail .btn--ghost:hover {
-  background: var(--color-bg-subtle, #f3f4f6);
-}
+.page--ncr-detail .btn--ghost:hover { background: var(--color-bg-subtle, #f3f4f6); }
 .page--ncr .btn--sm,
 .page--ncr-detail .btn--sm {
   padding: 6px 12px;
   font-size: var(--font-size-xs, 0.8rem);
 }
 
-/* ---------- Table ---------- */
+/* Table */
 .ncr-table-wrap { overflow-x: auto; position: relative; }
 .data-table {
   width: 100%;
@@ -176,7 +172,7 @@
 }
 .cell-date { white-space: nowrap; font-size: 0.8rem; color: var(--color-text-muted, #888); }
 
-/* ---------- Badges ---------- */
+/* Status badges */
 .status-badge {
   display: inline-block;
   padding: 2px 10px;
@@ -190,18 +186,44 @@
 .status-badge--closed    { background: #dcfce7; color: #16a34a; }
 .status-badge--assigned  { background: #e0f2fe; color: #0369a1; }
 
+/* ============================================================
+   A/B/C/S/P severity classes (Phase 4 revision)
+   ============================================================ */
 .severity-badge {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 4px;
   font-size: 0.7rem;
   font-weight: 600;
+  white-space: nowrap;
 }
-.severity-badge--minor    { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
-.severity-badge--major    { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-.severity-badge--critical { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+.severity-badge--A {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.severity-badge--B {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+.severity-badge--C {
+  background: #fefce8;
+  color: #a16207;
+  border: 1px solid #fef08a;
+}
+.severity-badge--S {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+.severity-badge--P {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
 
-/* ---------- Empty / loading states ---------- */
+/* Empty / loading */
 .empty-state,
 .loading-state {
   padding: var(--space-6, 1.5rem);
@@ -213,7 +235,7 @@
 .loading-state[hidden] { display: none; }
 .empty-state p { margin: 0 0 var(--space-3, 0.75rem); }
 
-/* ---------- Detail page: status bar ---------- */
+/* Detail status bar */
 .status-bar {
   display: flex;
   justify-content: space-between;
@@ -226,27 +248,19 @@
   flex-wrap: wrap;
 }
 .status-bar[hidden] { display: none; }
-.status-bar__current {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2, 0.5rem);
-}
+.status-bar__current { display: flex; align-items: center; gap: var(--space-2, 0.5rem); }
 .status-bar__label {
   font-size: var(--font-size-sm, 0.875rem);
   color: var(--color-text-secondary, #666);
 }
-.status-bar__transitions {
-  display: flex;
-  gap: var(--space-2, 0.5rem);
-  flex-wrap: wrap;
-}
+.status-bar__transitions { display: flex; gap: var(--space-2, 0.5rem); flex-wrap: wrap; }
 .status-bar__terminal {
   font-size: var(--font-size-sm, 0.875rem);
   color: var(--color-text-muted, #888);
   font-style: italic;
 }
 
-/* ---------- Form ---------- */
+/* Form */
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -300,7 +314,6 @@
 }
 .form-error:empty { display: none; }
 
-/* ---------- Form actions ---------- */
 .form-actions {
   display: flex;
   gap: var(--space-3, 0.75rem);
@@ -312,7 +325,7 @@
   .form-actions .btn { width: 100%; }
 }
 
-/* ---------- History timeline ---------- */
+/* History timeline */
 .history-timeline {
   list-style: none;
   margin: 0;
@@ -364,7 +377,7 @@
   font-size: var(--font-size-sm, 0.875rem);
 }
 
-/* ---------- Toast ---------- */
+/* Toast */
 .toast {
   position: fixed;
   bottom: 24px;
@@ -388,7 +401,7 @@
 .toast--error   { background: var(--color-danger, #dc2626); }
 .toast--info    { background: var(--color-accent, #2563eb); }
 
-/* ---------- Modal ---------- */
+/* Modal */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -408,18 +421,11 @@
   width: 100%;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
 }
-.modal h3 {
-  margin: 0 0 var(--space-3, 0.75rem);
-  font-size: var(--font-size-lg, 1.125rem);
-}
+.modal h3 { margin: 0 0 var(--space-3, 0.75rem); font-size: var(--font-size-lg, 1.125rem); }
 .modal p {
   margin: 0 0 var(--space-4, 1rem);
   color: var(--color-text-secondary, #666);
   font-size: var(--font-size-sm, 0.875rem);
   line-height: 1.6;
 }
-.modal-actions {
-  display: flex;
-  gap: var(--space-2, 0.5rem);
-  justify-content: flex-end;
-}
+.modal-actions { display: flex; gap: var(--space-2, 0.5rem); justify-content: flex-end; }
