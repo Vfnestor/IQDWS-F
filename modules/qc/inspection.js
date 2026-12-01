@@ -1,23 +1,15 @@
 /**
  * modules/qc/inspection.js — QC Inspection controller (Phase 3)
  *
- * Updated in this revision:
- *   - Defect severity replaced with A/B/C/S/P classification
- *   - New "defect title" (عنوان ایراد) single-select with 12 Persian options
- *   - Description upgraded to mandatory textarea ("شرح کامل ایراد")
- *   - Location is now mandatory
- *   - All defect-row fields validated; empty fields get `has-error`
+ * Revision: persistence now uses window.Storage (storage.js) which
+ * falls back to localStorage automatically if IndexedDB is unavailable.
+ * The storage error message now includes the actual reason for debugging.
  */
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------------------
-  // Constants
-  // ---------------------------------------------------------------------------
-
   const STORE_NAME = 'inspections';
 
-  /** A/B/C/S/P classification — labels are configurable, edit as needed. */
   const SEVERITY_CLASSES = [
     { value: 'A', label: 'A — ایمنی (Safety)' },
     { value: 'B', label: 'B — بحرانی (Critical)' },
@@ -26,7 +18,6 @@
     { value: 'P', label: 'P — عملکردی (Performance)' }
   ];
 
-  /** Defect title options (single-select per row). */
   const DEFECT_TITLES = [
     { value: 'no_function',      label: 'عدم عملکرد' },
     { value: 'partial_function', label: 'عملکرد ناقص' },
@@ -62,10 +53,6 @@
     ]
   };
 
-  // ---------------------------------------------------------------------------
-  // DOM
-  // ---------------------------------------------------------------------------
-
   const el = {
     form:             document.getElementById('inspection-form'),
     partSelect:       document.getElementById('inp-part'),
@@ -86,10 +73,6 @@
   const optionLists = { defectCodes: [] };
   let rowCounter = 0;
 
-  // ---------------------------------------------------------------------------
-  // Utilities
-  // ---------------------------------------------------------------------------
-
   const escapeHtml = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (m) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -103,10 +86,6 @@
   const safe = (fn, fallback) => {
     try { return fn(); } catch (err) { console.warn('[inspection]', err); return fallback; }
   };
-
-  // ---------------------------------------------------------------------------
-  // Select population
-  // ---------------------------------------------------------------------------
 
   function getCollection(key, fallback) {
     const mock = window.MockData || window.MOCK || {};
@@ -139,16 +118,10 @@
     const parts = getCollection('parts', FALLBACK.parts);
     const lines = getCollection('lines', FALLBACK.lines);
     const codes = getCollection('defectCodes', FALLBACK.defectCodes);
-
     optionLists.defectCodes = codes;
-
     fillSelect(el.partSelect, parts, 'id', 'name', '— انتخاب قطعه —');
     fillSelect(el.lineSelect, lines, 'id', 'name', '— انتخاب خط —');
   }
-
-  // ---------------------------------------------------------------------------
-  // Defect rows
-  // ---------------------------------------------------------------------------
 
   const optionsHTML = (items) => items
     .map((it) => `<option value="${escapeHtml(it.value ?? it.id)}">${escapeHtml(it.label ?? it.name)}</option>`)
@@ -241,23 +214,18 @@
       const titleSel = row.querySelector('[data-field="defectTitle"]');
       const classSel = row.querySelector('[data-field="severityClass"]');
       return {
-        defectCode:       (row.querySelector('[data-field="defectCode"]')?.value || '').trim(),
-        severityClass:    (classSel?.value || '').trim(),
+        defectCode:         (row.querySelector('[data-field="defectCode"]')?.value || '').trim(),
+        severityClass:      (classSel?.value || '').trim(),
         severityClassLabel: (classSel?.selectedOptions?.[0]?.textContent || '').trim(),
-        defectTitle:      (titleSel?.value || '').trim(),
-        defectTitleLabel: (titleSel?.selectedOptions?.[0]?.textContent || '').trim(),
-        quantity:         parseInt(row.querySelector('[data-field="quantity"]')?.value, 10) || 0,
-        location:         (row.querySelector('[data-field="location"]')?.value || '').trim(),
-        description:      (row.querySelector('[data-field="description"]')?.value || '').trim()
+        defectTitle:        (titleSel?.value || '').trim(),
+        defectTitleLabel:   (titleSel?.selectedOptions?.[0]?.textContent || '').trim(),
+        quantity:           parseInt(row.querySelector('[data-field="quantity"]')?.value, 10) || 0,
+        location:           (row.querySelector('[data-field="location"]')?.value || '').trim(),
+        description:        (row.querySelector('[data-field="description"]')?.value || '').trim()
       };
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Validation
-  // ---------------------------------------------------------------------------
-
-  /** Mark empty/invalid fields inside each defect row with `has-error`. */
   function validateDefectRows() {
     const rows = Array.from(el.defectsContainer.querySelectorAll('.defect-row'));
     let invalid = false;
@@ -279,18 +247,16 @@
         }
       });
     });
-
     return invalid;
   }
 
   function validate() {
     const errors = {};
-
-    if (!el.partSelect.value)   errors['inp-part']      = 'انتخاب قطعه الزامی است';
-    if (!el.lineSelect.value)   errors['inp-line']      = 'انتخاب خط تولید الزامی است';
-    if (!el.shiftSelect.value)  errors['inp-shift']     = 'انتخاب شیفت الزامی است';
+    if (!el.partSelect.value)  errors['inp-part']      = 'انتخاب قطعه الزامی است';
+    if (!el.lineSelect.value)  errors['inp-line']      = 'انتخاب خط تولید الزامی است';
+    if (!el.shiftSelect.value) errors['inp-shift']     = 'انتخاب شیفت الزامی است';
     if (!el.inspectorInput.value.trim())
-                                errors['inp-inspector'] = 'نام یا کد بازرس الزامی است';
+                               errors['inp-inspector'] = 'نام یا کد بازرس الزامی است';
 
     const total = parseInt(el.totalInput.value, 10);
     if (!Number.isFinite(total) || total < 1) {
@@ -329,7 +295,6 @@
 
   function showErrors(errors) {
     clearErrors();
-
     Object.entries(errors).forEach(([key, msg]) => {
       if (key === '__defects__') return;
       const field = el.form.querySelector(`#${key}`);
@@ -348,18 +313,14 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Record building & persistence
-  // ---------------------------------------------------------------------------
-
-  function buildRecord(status /* 'draft' | 'pending_sync' */) {
+  function buildRecord(status) {
     const defects = readDefectRows();
     const totalInspected = parseInt(el.totalInput.value, 10) || 0;
 
     return {
       id: `insp_${uuid()}`,
       type: 'qc_inspection',
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       inspectedAt: el.dateInput.value || new Date().toISOString(),
 
@@ -379,40 +340,28 @@
     };
   }
 
+  /** Persist via window.Storage (IndexedDB → localStorage fallback). */
   async function persistRecord(record) {
-    if (!window.Store) throw new Error('Store module unavailable');
-
-    if (typeof window.Store.add === 'function') {
-      try { return await window.Store.add(STORE_NAME, record); }
-      catch (_) { /* fall through */ }
+    if (!window.Storage) {
+      throw new Error('Storage module missing — check assets/js/storage.js is loaded');
     }
-    if (typeof window.Store.put === 'function') {
-      try {
-        return await window.Store.put(STORE_NAME, { key: record.id, value: record });
-      } catch (_) {
-        return await window.Store.put(STORE_NAME, record);
-      }
+    const result = await window.Storage.persist(STORE_NAME, record);
+    if (!result.ok) {
+      throw new Error(`ذخیره‌سازی ناموفق (${result.reason || 'unknown'})`);
     }
-    throw new Error('No compatible write method on Store');
+    if (result.backend === 'localstorage') {
+      console.warn('[inspection] ذخیره در localStorage (IndexedDB در دسترس نیست)');
+    }
+    return result;
   }
 
   async function refreshSavedCounter() {
     if (!el.savedCounter) return;
-    let count = null;
-    if (typeof window.Store?.count === 'function') {
-      count = await safe(() => window.Store.count(STORE_NAME), null);
-    }
-    if (count == null && typeof window.Store?.getAll === 'function') {
-      const all = await safe(() => window.Store.getAll(STORE_NAME), null);
-      if (Array.isArray(all)) count = all.length;
-    }
+    if (!window.Storage) { el.savedCounter.textContent = '—'; return; }
+    const count = await safe(() => window.Storage.count(STORE_NAME), null);
     el.savedCounter.textContent =
-      count == null ? '—' : `بازرسی‌های ذخیره‌شده: ${count.toLocaleString('fa-IR')}`;
+      count == null ? '—' : `بازرسی‌های ذخیره‌شده: ${Number(count).toLocaleString('fa-IR')}`;
   }
-
-  // ---------------------------------------------------------------------------
-  // Handlers
-  // ---------------------------------------------------------------------------
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -426,13 +375,16 @@
 
     const record = buildRecord('pending_sync');
     try {
-      await persistRecord(record);
-      showToast('بازرسی ثبت شد و برای همگام‌سازی در صف قرار گرفت', 'success');
+      const result = await persistRecord(record);
+      const suffix = result.backend === 'localstorage'
+        ? ' (ذخیره موقت در localStorage)'
+        : '';
+      showToast(`بازرسی ثبت شد و برای همگام‌سازی در صف قرار گرفت${suffix}`, 'success');
       resetForm({ keepMeta: true });
       refreshSavedCounter();
     } catch (err) {
-      console.error('[inspection] persist failed', err);
-      showToast('خطا در ذخیره‌سازی — داده ذخیره نشد', 'error');
+      console.error('[inspection] persist failed — full error:', err);
+      showToast(`خطا در ذخیره‌سازی: ${err?.message || 'نامشخص'} — کنسول را ببینید`, 'error');
     }
   }
 
@@ -454,8 +406,8 @@
       showToast('پیش‌نویس ذخیره شد', 'success');
       refreshSavedCounter();
     } catch (err) {
-      console.error('[inspection] draft persist failed', err);
-      showToast('خطا در ذخیره پیش‌نویس', 'error');
+      console.error('[inspection] draft persist failed — full error:', err);
+      showToast(`خطا در ذخیره پیش‌نویس: ${err?.message || 'نامشخص'}`, 'error');
     }
   }
 
@@ -482,10 +434,6 @@
     setDefaultDate();
   }
 
-  // ---------------------------------------------------------------------------
-  // Toast
-  // ---------------------------------------------------------------------------
-
   function showToast(message, type = 'info') {
     if (!el.toast) return;
     el.toast.textContent = message;
@@ -493,12 +441,8 @@
     clearTimeout(el.toast._timer);
     el.toast._timer = setTimeout(() => {
       el.toast.classList.remove('toast--visible');
-    }, 3500);
+    }, 4500);
   }
-
-  // ---------------------------------------------------------------------------
-  // Init
-  // ---------------------------------------------------------------------------
 
   function setDefaultDate() {
     if (!el.dateInput) return;
@@ -526,7 +470,6 @@
       }
     });
 
-    // Live-clear field-level errors on edit (form-level + defect rows).
     el.form.addEventListener('input', (e) => {
       const t = e.target;
       if (!t.classList?.contains('has-error')) return;
