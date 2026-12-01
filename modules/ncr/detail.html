@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>جزئیات NCR | IQDWS</title>
+
+  <link rel="stylesheet" href="../../assets/css/tokens.css">
+  <link rel="stylesheet" href="../../assets/css/base.css">
+  <link rel="stylesheet" href="../../assets/css/shell.css">
+  <link rel="stylesheet" href="../../assets/css/ncr.css">
+</head>
+<body>
+  <div id="app-shell" data-page="ncr-detail"></div>
+
+  <main class="page page--ncr-detail" id="detail-root">
+    <header class="page-header">
+      <div class="page-header__title">
+        <h1 id="page-title">NCR</h1>
+        <p class="page-header__subtitle" id="page-subtitle">…</p>
+      </div>
+      <div class="page-header__actions">
+        <a href="list.html" class="btn btn--ghost">← بازگشت به لیست</a>
+      </div>
+    </header>
+
+    <!-- Status bar (existing NCRs only) -->
+    <section class="status-bar" id="status-bar" hidden>
+      <div class="status-bar__current">
+        <span class="status-bar__label">وضعیت فعلی:</span>
+        <span class="status-badge" id="current-status">—</span>
+      </div>
+      <div class="status-bar__transitions" id="transitions"></div>
+    </section>
+
+    <form id="ncr-form" novalidate autocomplete="off">
+
+      <!-- Basic info -->
+      <section class="card">
+        <header class="card__header">
+          <h2 class="card__title">اطلاعات عدم انطباق</h2>
+        </header>
+        <div class="card__body">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="inp-part">قطعه <span class="req">*</span></label>
+              <select id="inp-part" required>
+                <option value="">در حال بارگذاری…</option>
+              </select>
+              <span class="form-error" data-for="inp-part" role="alert"></span>
+            </div>
+            <div class="form-field">
+              <label for="inp-line">خط تولید</label>
+              <select id="inp-line">
+                <option value="">در حال بارگذاری…</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="inp-defect">کد عیب <span class="req">*</span></label>
+              <select id="inp-defect" required>
+                <option value="">در حال بارگذاری…</option>
+              </select>
+              <span class="form-error" data-for="inp-defect" role="alert"></span>
+            </div>
+            <div class="form-field">
+              <label for="inp-severity">شدت <span class="req">*</span></label>
+              <select id="inp-severity" required>
+                <option value="minor">جزئی</option>
+                <option value="major" selected>عمده</option>
+                <option value="critical">بحرانی</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="inp-quantity">تعداد <span class="req">*</span></label>
+              <input id="inp-quantity" type="number" min="1" step="1"
+                     value="1" required inputmode="numeric">
+              <span class="form-error" data-for="inp-quantity" role="alert"></span>
+            </div>
+            <div class="form-field">
+              <label for="inp-detectedAt">زمان تشخیص</label>
+              <input id="inp-detectedAt" type="datetime-local">
+            </div>
+            <div class="form-field form-field--wide">
+              <label for="inp-description">توضیحات</label>
+              <textarea id="inp-description" rows="3" maxlength="500"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Assignment -->
+      <section class="card">
+        <header class="card__header">
+          <h2 class="card__title">ارجاع و مسئولیت</h2>
+        </header>
+        <div class="card__body">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="inp-createdBy">ثبت‌کننده</label>
+              <input id="inp-createdBy" type="text" maxlength="64"
+                     placeholder="کد یا نام شما">
+            </div>
+            <div class="form-field">
+              <label for="inp-assignedTo">مسئول پیگیری</label>
+              <input id="inp-assignedTo" type="text" maxlength="64"
+                     placeholder="کد یا نام مسئول" list="assignee-list">
+              <datalist id="assignee-list"></datalist>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPA -->
+      <section class="card">
+        <header class="card__header">
+          <h2 class="card__title">اقدامات اصلاحی و پیشگیرانه (CAPA)</h2>
+        </header>
+        <div class="card__body">
+          <div class="form-grid">
+            <div class="form-field form-field--wide">
+              <label for="inp-rootCause">علت ریشه‌ای (Root Cause)</label>
+              <textarea id="inp-rootCause" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="form-field form-field--wide">
+              <label for="inp-corrective">اقدام اصلاحی (Corrective Action)</label>
+              <textarea id="inp-corrective" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="form-field form-field--wide">
+              <label for="inp-preventive">اقدام پیشگیرانه (Preventive Action)</label>
+              <textarea id="inp-preventive" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="form-field">
+              <label for="inp-capaOwner">مسئول CAPA</label>
+              <input id="inp-capaOwner" type="text" maxlength="64">
+            </div>
+            <div class="form-field">
+              <label for="inp-capaDueDate">مهلت CAPA</label>
+              <input id="inp-capaDueDate" type="date">
+            </div>
+            <div class="form-field">
+              <label for="inp-capaStatus">وضعیت CAPA</label>
+              <select id="inp-capaStatus">
+                <option value="pending">در انتظار</option>
+                <option value="in_progress">در حال اجرا</option>
+                <option value="completed">تکمیل شده</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="card" id="history-section" hidden>
+        <header class="card__header">
+          <h2 class="card__title">تاریخچه</h2>
+        </header>
+        <div class="card__body">
+          <ol class="history-timeline" id="history-timeline"></ol>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary" id="btn-save">ذخیره</button>
+        <a href="list.html" class="btn btn--ghost">انصراف</a>
+      </div>
+    </form>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="modal-overlay" id="modal-overlay" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <h3 id="modal-title"></h3>
+        <p id="modal-message"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn--primary" id="modal-confirm">تایید</button>
+          <button type="button" class="btn btn--ghost" id="modal-cancel">انصراف</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../../assets/js/tokens.js"></script>
+  <script src="../../assets/js/store.js"></script>
+  <script src="../../assets/js/mock-data.js"></script>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/shell.js"></script>
+  <script src="ncr-shared.js"></script>
+  <script src="detail.js"></script>
+</body>
+</html>
